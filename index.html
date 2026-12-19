@@ -56,11 +56,11 @@ nav button.active{color:var(--accent);font-weight:700;box-shadow:inset 0 3px 0 v
 </section>
 <section id='ideas' class='view'>
 <h1>Meal ideas</h1>
-<p class='sub'>Add the dinners you already make. Quick ones work best.</p>
+<p class='sub'>Add the dinners you already make. Paste a list with one ingredient per line, or type them with commas.</p>
 <div class='card'>
 <input type='text' id='mName' placeholder='Meal name'>
 <input type='number' id='mMins' placeholder='Minutes to cook' inputmode='numeric'>
-<textarea id='mIngr' rows='2' placeholder='Ingredients, separated by commas'></textarea>
+<textarea id='mIngr' rows='6' placeholder='Ingredients: paste a list, one per line, or separate with commas'></textarea>
 <button class='btn' id='saveMeal'>Save meal</button>
 </div>
 <div id='ideaList'></div>
@@ -95,7 +95,7 @@ const defaults = [
 ['Sheet pan sausage and peppers',30,'Chicken sausage, peppers, baby potatoes',['chicken sausage','bell peppers','baby potatoes']],
 ['Shrimp and veggie fried rice',20,'Shrimp, peas and carrots, rice',['shrimp','frozen peas and carrots','brown rice','eggs']]
 ];
-let meals = [], week = [], ticks = {}, refs = {};
+let meals = [], week = [], ticks = {}, refs = {}, editId = null;
 
 function el(t, c, x) { const n = document.createElement(t); if (c) n.className = c; if (x !== undefined) n.textContent = x; return n; }
 function byId(id) { return meals.find(m => m.id === id); }
@@ -158,13 +158,24 @@ function renderIdeas() {
     left.appendChild(el('div', 'name', m.name));
     const bits = []; if (m.mins) bits.push(m.mins + ' min'); bits.push((m.ingr || []).length + ' ingredients');
     left.appendChild(el('div', 'plate', bits.join(' · ')));
+    const btns = el('div'); btns.style.display = 'flex'; btns.style.gap = '8px';
+    const ed = el('button', 'ghost', 'Edit');
+    ed.onclick = () => {
+      editId = m.id;
+      $('mName').value = m.name;
+      $('mMins').value = m.mins || '';
+      $('mIngr').value = (m.ingr || []).join(String.fromCharCode(10));
+      $('saveMeal').textContent = 'Save changes';
+      $('mName').scrollIntoView();
+    };
     const del = el('button', 'ghost', 'Remove');
     del.onclick = () => {
       if (meals.length <= 4) return;
       deleteDoc(doc(refs.meals, m.id));
       saveWeek(curWeek().filter(id => id !== m.id));
     };
-    row.appendChild(left); row.appendChild(del); card.appendChild(row); box.appendChild(card);
+    btns.appendChild(ed); btns.appendChild(del);
+    row.appendChild(left); row.appendChild(btns); card.appendChild(row); box.appendChild(card);
   });
 }
 
@@ -206,9 +217,18 @@ $('saveMeal').onclick = () => {
   const name = $('mName').value.trim();
   if (!name) { $('mName').focus(); return; }
   const mins = parseInt($('mMins').value, 10);
-  const ingr = $('mIngr').value.split(',').map(s => s.trim()).filter(Boolean);
-  const t = Date.now();
-  setDoc(doc(refs.meals, 'm' + t), { name: name, mins: isNaN(mins) ? 0 : mins, plate: '', ingr: ingr, order: t });
+  const raw = $('mIngr').value;
+  const nl = String.fromCharCode(10);
+  const parts = raw.indexOf(nl) >= 0 ? raw.split(nl) : raw.split(',');
+  const ingr = parts.map(s => s.replace(/^[-•*\s]+/, '').trim()).filter(Boolean);
+  if (editId) {
+    setDoc(doc(refs.meals, editId), { name: name, mins: isNaN(mins) ? 0 : mins, ingr: ingr }, { merge: true });
+    editId = null;
+    $('saveMeal').textContent = 'Save meal';
+  } else {
+    const t = Date.now();
+    setDoc(doc(refs.meals, 'm' + t), { name: name, mins: isNaN(mins) ? 0 : mins, plate: '', ingr: ingr, order: t });
+  }
   $('mName').value = ''; $('mMins').value = ''; $('mIngr').value = '';
 };
 $('changeCode').onclick = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); };
