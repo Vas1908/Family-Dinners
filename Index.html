@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>
+<meta name='apple-mobile-web-app-capable' content='yes'>
+<meta name='apple-mobile-web-app-title' content='Dinners'>
+<title>Family Dinners</title>
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#1b2a29;--muted:#5d6f6c;--line:#d5dfdc;--accent:#0f6b66;--on:#fff;--flag:#f2b84b;--flagink:#3a2a00}
+@media(prefers-color-scheme:dark){:root{--bg:#101a19;--card:#19282a;--ink:#e6efed;--muted:#9db2ae;--line:#2a3d3c;--accent:#4cc2b8;--on:#062321;--flag:#e0a93a;--flagink:#1d1500}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,sans-serif;font-size:17px;line-height:1.4;padding-top:env(safe-area-inset-top)}
+main{max-width:560px;margin:0 auto;padding:20px 16px 110px}
+h1{font-family:Georgia,serif;font-size:28px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 16px;font-size:15px}
+.view{display:none}.view.show{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.night{font-size:13px;color:var(--muted)}.name{font-weight:600;font-size:18px}.plate{color:var(--muted);font-size:14px;margin-top:4px}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--accent);color:var(--on);border:0;border-radius:10px;padding:12px 16px;font-weight:600;min-height:44px}
+.ghost{background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:40px}
+.flag{background:var(--flag);color:var(--flagink);border-radius:10px;padding:10px 12px;font-size:15px;margin-bottom:14px}
+label.item{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);min-height:44px}
+label.item input{width:22px;height:22px;accent-color:var(--accent)}
+label.item.done span{text-decoration:line-through;color:var(--muted)}
+input[type=text],input[type=number],textarea{width:100%;box-sizing:border-box;font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);margin-bottom:10px}
+.empty{color:var(--muted);padding:12px 0}
+#status{font-size:13px;color:var(--muted);margin-top:14px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;padding:14px 4px;color:var(--muted);font-size:15px;min-height:52px}
+nav button.active{color:var(--accent);font-weight:700;box-shadow:inset 0 3px 0 var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<section id='gate' class='view'>
+<h1>Family code</h1>
+<p class='sub'>Pick a secret code of 10 or more letters, numbers or dashes. Use the same code on every phone, and keep it private.</p>
+<input type='text' id='codeIn' placeholder='for example: our-dinners-4821' autocapitalize='none' autocorrect='off'>
+<button class='btn' id='codeGo'>Start</button>
+<p id='codeErr' class='sub'></p>
+</section>
+<section id='week' class='view'>
+<h1>This week</h1>
+<p class='sub'>Four dinners, each one protein, veg and a smart carb.</p>
+<div id='weekList'></div>
+<button class='btn' id='shuffle'>Shuffle the week</button>
+</section>
+<section id='groceries' class='view'>
+<h1>Groceries</h1>
+<p class='sub'>Built from this week's four dinners.</p>
+<div class='flag'>The list is ready by Thursday night, so make your last swaps before then.</div>
+<div id='groceryList'></div>
+<button class='ghost' id='clearTicks'>Untick everything</button>
+</section>
+<section id='ideas' class='view'>
+<h1>Meal ideas</h1>
+<p class='sub'>Add the dinners you already make. Quick ones work best.</p>
+<div class='card'>
+<input type='text' id='mName' placeholder='Meal name'>
+<input type='number' id='mMins' placeholder='Minutes to cook' inputmode='numeric'>
+<textarea id='mIngr' rows='2' placeholder='Ingredients, separated by commas'></textarea>
+<button class='btn' id='saveMeal'>Save meal</button>
+</div>
+<div id='ideaList'></div>
+<button class='ghost' id='changeCode'>Change family code</button>
+</section>
+<div id='status'></div>
+</main>
+<nav style='display:none'>
+<button data-tab='week'>This week</button>
+<button data-tab='groceries'>Groceries</button>
+<button data-tab='ideas'>Meal ideas</button>
+</nav>
+<script type='module'>
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+const cfg = {
+  apiKey: 'AIzaSyAn5GomS5kxsCM01PPtYEXakjrm7fQPfeQ',
+  authDomain: 'family-dinners-d6828.firebaseapp.com',
+  projectId: 'family-dinners-d6828',
+  storageBucket: 'family-dinners-d6828.firebasestorage.app',
+  messagingSenderId: '343375920490',
+  appId: '1:343375920490:web:03a15561e53aeb0a637913'
+};
+const db = getFirestore(initializeApp(cfg));
+const $ = id => document.getElementById(id);
+const KEY = 'dinner-family-code';
+const defaults = [
+['Chicken stir-fry with rice',25,'Chicken, mixed veg, brown rice',['chicken breast','mixed stir-fry veg','brown rice','soy sauce']],
+['Salmon, sweet potato, broccoli',30,'Salmon, broccoli, sweet potato',['salmon fillets','sweet potatoes','broccoli']],
+['Turkey tacos with slaw',20,'Ground turkey, cabbage slaw, tortillas',['ground turkey','tortillas','cabbage','salsa']],
+['Pasta with veggie meat sauce',25,'Lean beef, zucchini, whole wheat pasta',['whole wheat pasta','lean ground beef','canned tomatoes','zucchini']],
+['Sheet pan sausage and peppers',30,'Chicken sausage, peppers, baby potatoes',['chicken sausage','bell peppers','baby potatoes']],
+['Shrimp and veggie fried rice',20,'Shrimp, peas and carrots, rice',['shrimp','frozen peas and carrots','brown rice','eggs']]
+];
+let meals = [], week = [], ticks = {}, refs = {};
+
+function el(t, c, x) { const n = document.createElement(t); if (c) n.className = c; if (x !== undefined) n.textContent = x; return n; }
+function byId(id) { return meals.find(m => m.id === id); }
+function setStatus(t) { $('status').textContent = t; }
+function curWeek() {
+  const out = week.filter(id => byId(id)).slice(0, 4);
+  meals.forEach(m => { if (out.length < 4 && out.indexOf(m.id) < 0) out.push(m.id); });
+  return out;
+}
+function saveWeek(ids) { setDoc(refs.week, { ids: ids }); }
+function show(id) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('show'));
+  $(id).classList.add('show');
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+  window.scrollTo(0, 0);
+}
+
+function renderWeek() {
+  const box = $('weekList'); box.textContent = '';
+  curWeek().forEach((id, i) => {
+    const m = byId(id);
+    const card = el('div', 'card'), row = el('div', 'row'), left = el('div');
+    left.appendChild(el('div', 'night', 'Night ' + (i + 1) + (m.mins ? ' · ' + m.mins + ' min' : '')));
+    left.appendChild(el('div', 'name', m.name));
+    if (m.plate) left.appendChild(el('div', 'plate', m.plate));
+    const swap = el('button', 'ghost', 'Swap');
+    swap.onclick = () => {
+      const ids = curWeek();
+      const opts = meals.filter(x => ids.indexOf(x.id) < 0);
+      if (!opts.length) return;
+      ids[i] = opts[Math.floor(Math.random() * opts.length)].id;
+      saveWeek(ids);
+    };
+    row.appendChild(left); row.appendChild(swap); card.appendChild(row); box.appendChild(card);
+  });
+}
+
+function renderGroceries() {
+  const box = $('groceryList'); box.textContent = '';
+  const seen = {}, items = [];
+  curWeek().forEach(id => {
+    const m = byId(id); if (!m) return;
+    (m.ingr || []).forEach(x => { const k = x.toLowerCase(); if (!seen[k]) { seen[k] = true; items.push(x); } });
+  });
+  if (!items.length) { box.appendChild(el('div', 'empty', 'Nothing here yet. Add ingredients to your meals.')); return; }
+  items.forEach(x => {
+    const k = x.toLowerCase();
+    const lab = el('label', 'item' + (ticks[k] ? ' done' : ''));
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = !!ticks[k];
+    cb.onchange = () => { ticks[k] = cb.checked; setDoc(refs.ticks, { map: ticks }); renderGroceries(); };
+    lab.appendChild(cb); lab.appendChild(el('span', '', x)); box.appendChild(lab);
+  });
+}
+
+function renderIdeas() {
+  const box = $('ideaList'); box.textContent = '';
+  meals.forEach(m => {
+    const card = el('div', 'card'), row = el('div', 'row'), left = el('div');
+    left.appendChild(el('div', 'name', m.name));
+    const bits = []; if (m.mins) bits.push(m.mins + ' min'); bits.push((m.ingr || []).length + ' ingredients');
+    left.appendChild(el('div', 'plate', bits.join(' · ')));
+    const del = el('button', 'ghost', 'Remove');
+    del.onclick = () => {
+      if (meals.length <= 4) return;
+      deleteDoc(doc(refs.meals, m.id));
+      saveWeek(curWeek().filter(id => id !== m.id));
+    };
+    row.appendChild(left); row.appendChild(del); card.appendChild(row); box.appendChild(card);
+  });
+}
+
+function renderAll() { renderWeek(); renderGroceries(); renderIdeas(); }
+
+function seed() {
+  const b = writeBatch(db);
+  defaults.forEach((m, i) => b.set(doc(refs.meals, 'm' + (i + 1)), { name: m[0], mins: m[1], plate: m[2], ingr: m[3], order: i + 1 }));
+  b.set(refs.week, { ids: ['m1', 'm2', 'm3', 'm4'] });
+  b.commit();
+}
+
+function start(code) {
+  const base = 'families/' + code;
+  refs.meals = collection(db, base + '/meals');
+  refs.week = doc(db, base + '/state/week');
+  refs.ticks = doc(db, base + '/state/ticks');
+  document.querySelector('nav').style.display = 'flex';
+  show('week');
+  let seeded = false;
+  onSnapshot(refs.meals, snap => {
+    meals = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.order || 0) - (b.order || 0));
+    if (!snap.metadata.fromCache && snap.empty && !seeded) { seeded = true; seed(); }
+    setStatus(snap.metadata.fromCache ? 'Connecting...' : 'Synced');
+    renderAll();
+  }, () => setStatus('Cannot reach the database. Check your internet and the rules.'));
+  onSnapshot(refs.week, snap => { week = snap.exists() ? (snap.data().ids || []) : []; renderAll(); }, () => {});
+  onSnapshot(refs.ticks, snap => { ticks = snap.exists() ? (snap.data().map || {}) : {}; renderAll(); }, () => {});
+}
+
+document.querySelectorAll('nav button').forEach(b => { b.onclick = () => show(b.dataset.tab); });
+$('shuffle').onclick = () => {
+  const pool = meals.slice();
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  saveWeek(pool.slice(0, 4).map(m => m.id));
+};
+$('clearTicks').onclick = () => { ticks = {}; setDoc(refs.ticks, { map: {} }); renderGroceries(); };
+$('saveMeal').onclick = () => {
+  const name = $('mName').value.trim();
+  if (!name) { $('mName').focus(); return; }
+  const mins = parseInt($('mMins').value, 10);
+  const ingr = $('mIngr').value.split(',').map(s => s.trim()).filter(Boolean);
+  const t = Date.now();
+  setDoc(doc(refs.meals, 'm' + t), { name: name, mins: isNaN(mins) ? 0 : mins, plate: '', ingr: ingr, order: t });
+  $('mName').value = ''; $('mMins').value = ''; $('mIngr').value = '';
+};
+$('changeCode').onclick = () => { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); };
+$('codeGo').onclick = () => {
+  const v = $('codeIn').value.trim().toLowerCase();
+  if (!/^[a-z0-9-]{10,}$/.test(v)) { $('codeErr').textContent = 'Use 10 or more letters, numbers or dashes, with no spaces.'; return; }
+  try { localStorage.setItem(KEY, v); } catch (e) {}
+  $('gate').classList.remove('show');
+  start(v);
+};
+
+let saved = null;
+try { saved = localStorage.getItem(KEY); } catch (e) {}
+if (saved) { start(saved); } else { $('gate').classList.add('show'); }
+</script>
+</body>
+</html>
