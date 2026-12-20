@@ -20,6 +20,9 @@ h1{font-family:Georgia,serif;font-size:28px;margin:0 0 4px}
 button{font:inherit;cursor:pointer}
 .btn{background:var(--accent);color:var(--on);border:0;border-radius:10px;padding:12px 16px;font-weight:600;min-height:44px}
 .ghost{background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:40px}
+.link{background:none;border:0;padding:8px 0;color:var(--accent);font:inherit;font-size:14px;text-decoration:underline}
+.ingr{margin-top:8px;padding-top:10px;border-top:1px solid var(--line);font-size:15px}
+.ingr div{padding:3px 0}
 .flag{background:var(--flag);color:var(--flagink);border-radius:10px;padding:10px 12px;font-size:15px;margin-bottom:14px}
 label.item{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);min-height:44px}
 label.item input{width:22px;height:22px;accent-color:var(--accent)}
@@ -95,7 +98,7 @@ const defaults = [
 ['Sheet pan sausage and peppers',30,'Chicken sausage, peppers, baby potatoes',['chicken sausage','bell peppers','baby potatoes']],
 ['Shrimp and veggie fried rice',20,'Shrimp, peas and carrots, rice',['shrimp','frozen peas and carrots','brown rice','eggs']]
 ];
-let meals = [], week = [], ticks = {}, refs = {}, editId = null;
+let meals = [], week = [], ticks = {}, refs = {}, editId = null, openIds = {};
 
 function el(t, c, x) { const n = document.createElement(t); if (c) n.className = c; if (x !== undefined) n.textContent = x; return n; }
 function byId(id) { return meals.find(m => m.id === id); }
@@ -156,15 +159,19 @@ function renderIdeas() {
   meals.forEach(m => {
     const card = el('div', 'card'), row = el('div', 'row'), left = el('div');
     left.appendChild(el('div', 'name', m.name));
-    const bits = []; if (m.mins) bits.push(m.mins + ' min'); bits.push((m.ingr || []).length + ' ingredients');
-    left.appendChild(el('div', 'plate', bits.join(' · ')));
+    const list = m.ingr || [];
+    const meta = el('div', 'plate', m.mins ? m.mins + ' min · ' : '');
+    const tg = el('button', 'link', list.length + ' ingredients ' + (openIds[m.id] ? '▴' : '▾'));
+    tg.onclick = () => { openIds[m.id] = !openIds[m.id]; renderIdeas(); };
+    meta.appendChild(tg);
+    left.appendChild(meta);
     const btns = el('div'); btns.style.display = 'flex'; btns.style.gap = '8px';
     const ed = el('button', 'ghost', 'Edit');
     ed.onclick = () => {
       editId = m.id;
       $('mName').value = m.name;
       $('mMins').value = m.mins || '';
-      $('mIngr').value = (m.ingr || []).join(String.fromCharCode(10));
+      $('mIngr').value = list.join(String.fromCharCode(10));
       $('saveMeal').textContent = 'Save changes';
       $('mName').scrollIntoView();
     };
@@ -175,7 +182,14 @@ function renderIdeas() {
       saveWeek(curWeek().filter(id => id !== m.id));
     };
     btns.appendChild(ed); btns.appendChild(del);
-    row.appendChild(left); row.appendChild(btns); card.appendChild(row); box.appendChild(card);
+    row.appendChild(left); row.appendChild(btns); card.appendChild(row);
+    if (openIds[m.id]) {
+      const lst = el('div', 'ingr');
+      if (!list.length) { lst.appendChild(el('div', '', 'No ingredients yet. Tap Edit to add some.')); }
+      list.forEach(x => lst.appendChild(el('div', '', '• ' + x)));
+      card.appendChild(lst);
+    }
+    box.appendChild(card);
   });
 }
 
